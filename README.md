@@ -257,6 +257,44 @@ Key flags: `--model/-m`, `--ask-for-approval/-a`.
 
 ---
 
+## Multimodal inputs (images) and screenshots
+
+Codex CLI supports multimodal prompts via the OpenAI Responses API.
+
+- Attach images on the command line: `codex -i path/to/screenshot.png "Review this UI and fix layout issues"`
+- Attach images in the chat by pasting paths or Markdown image syntax (e.g., `![alt](./ui.png)`).
+
+When images are present and the current model is a text-only default (e.g., `codex-mini-latest`), Codex will automatically switch to a vision-capable model (`o4-mini`) and inform you in the transcript.
+
+Advanced: the agent can also attach images produced by commands. It exposes a function tool named `attach_images` that takes `{ paths: string[] }` and inserts the referenced files as image inputs for the next turn. This enables iterative “run → capture screenshot → review → fix → run again” loops fully inside the CLI.
+
+### Godot headless screenshot loop
+
+Here is a simple pattern to drive Godot headless, capture a screenshot, and review it:
+
+1. In your Godot project, add a minimal script that renders a frame and saves a screenshot when running headless. For example, create `res://Capture.gd`:
+
+```
+extends SceneTree
+
+func _initialize():
+    get_root().set_disable_input(true)
+    await get_tree().process_frame
+    var img = get_viewport().get_texture().get_image()
+    img.save_png("res://screenshot.png")
+    quit()
+```
+
+2. Ask Codex to run Godot headless to produce the screenshot, then attach it:
+
+```
+codex "Run Godot headless to capture a screenshot, then review it and fix the UI.
+Use: godot --headless -s res://Capture.gd
+After it runs, call attach_images with paths ['screenshot.png'] and describe the visual issues."
+```
+
+Codex will propose the headless command, execute it under the sandbox, and then auto-call `attach_images` to include `screenshot.png` for the next reasoning step. It will iterate fixes and re-run as needed.
+
 ## Memory & project docs
 
 You can give Codex extra instructions and guidance using `AGENTS.md` files. Codex looks for `AGENTS.md` files in the following places, and merges them top-down:

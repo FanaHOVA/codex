@@ -31,6 +31,7 @@ import {
 } from "../session.js";
 import { applyPatchToolInstructions } from "./apply-patch.js";
 import { handleExecCommand } from "./handle-exec-command.js";
+import { createImageContentItems } from "../input-utils.js";
 import { HttpsProxyAgent } from "https-proxy-agent";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -104,6 +105,28 @@ const shellFunctionTool: FunctionTool = {
       },
     },
     required: ["command"],
+    additionalProperties: false,
+  },
+};
+
+const attachImagesFunctionTool: FunctionTool = {
+  type: "function",
+  name: "attach_images",
+  description:
+    "Attach one or more local image files to the conversation so you can visually inspect them in the next turn.",
+  strict: true,
+  parameters: {
+    type: "object",
+    properties: {
+      paths: {
+        type: "array",
+        description:
+          "Absolute or relative file system paths to image files (e.g., PNG, JPG).",
+        items: { type: "string" },
+        minItems: 1,
+      },
+    },
+    required: ["paths"],
     additionalProperties: false,
   },
 };
@@ -461,6 +484,30 @@ export class AgentLoop {
       if (additionalItemsFromExec) {
         additionalItems.push(...additionalItemsFromExec);
       }
+    } else if (name === "attach_images") {
+      type AttachImagesArgs = { paths?: unknown };
+      const maybePaths = (args as AttachImagesArgs).paths;
+      const pathsArg = Array.isArray(maybePaths)
+        ? (maybePaths as Array<string>)
+        : [];
+      const imageContents = await createImageContentItems(pathsArg);
+      if (imageContents.length > 0) {
+        additionalItems.push({
+          type: "message",
+          role: "user",
+          content:
+            imageContents as unknown as ResponseInputItem.Message["content"],
+        } as ResponseInputItem.Message);
+        outputItem.output = JSON.stringify({
+          output: `attached ${imageContents.length} image item(s)`,
+          metadata: { count: imageContents.length },
+        });
+      } else {
+        outputItem.output = JSON.stringify({
+          output: "no valid images found",
+          metadata: { count: 0 },
+        });
+      }
     }
 
     return [outputItem, ...additionalItems];
@@ -617,9 +664,9 @@ export class AgentLoop {
       // `disableResponseStorage === true`.
       let transcriptPrefixLen = 0;
 
-      let tools: Array<Tool> = [shellFunctionTool];
+      let tools: Array<Tool> = [shellFunctionTool, attachImagesFunctionTool];
       if (this.model.startsWith("codex")) {
-        tools = [localShellTool];
+        tools = [localShellTool, attachImagesFunctionTool];
       }
 
       const stripInternalFields = (

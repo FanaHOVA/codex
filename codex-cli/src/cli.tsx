@@ -674,8 +674,21 @@ async function runQuietMode({
   additionalWritableRoots: ReadonlyArray<string>;
   config: AppConfig;
 }): Promise<void> {
+  // Auto-select a vision-capable model when images are provided and the configured model is text-only.
+  const effectiveModel =
+    imagePaths.length > 0 &&
+    typeof config.model === "string" &&
+    config.model.startsWith("codex")
+      ? "o4-mini"
+      : config.model;
+  if (effectiveModel !== config.model) {
+    // eslint-disable-next-line no-console
+    console.error(
+      `Detected image inputs; switching model from ${config.model} to ${effectiveModel} for vision support.`,
+    );
+  }
   const agent = new AgentLoop({
-    model: config.model,
+    model: effectiveModel,
     config: config,
     instructions: config.instructions,
     provider: config.provider,

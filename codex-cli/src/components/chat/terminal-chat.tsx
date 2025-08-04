@@ -211,6 +211,35 @@ export default function TerminalChat({
 
   const PWD = React.useMemo(() => shortCwd(), []);
 
+  // Auto-switch to a vision-capable model if images are provided initially and current model is text-only.
+  useEffect(() => {
+    const isTextOnlyDefault =
+      typeof model === "string" && model.startsWith("codex");
+    if (
+      isTextOnlyDefault &&
+      Array.isArray(initialImagePaths) &&
+      initialImagePaths.length > 0
+    ) {
+      setItems((prev) => [
+        ...prev,
+        {
+          id: `auto-switch-model-${Date.now()}`,
+          type: "message",
+          role: "system",
+          content: [
+            {
+              type: "input_text",
+              text: `Detected image inputs; switching model from ${model} to o4-mini for vision support.`,
+            },
+          ],
+        } as ResponseItem,
+      ]);
+      setModel("o4-mini");
+    }
+    // Run on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Keep a single AgentLoop instance alive across renders;
   // recreate only when model/instructions/approvalPolicy change.
   const agentRef = React.useRef<AgentLoop>();
